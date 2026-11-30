@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MovieAPI.Models;
 using MovieAPI.Data;
+using MovieAPI.DTOs;
+using MovieAPI.Mappings;
 
 [Route("api/[controller]")]
 [ApiController]
@@ -15,14 +17,18 @@ public class MoviesController : ControllerBase
 
     // GET: api/Movie
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Movie>>> GetMovie()
+    public async Task<ActionResult<IEnumerable<MovieDTO>>> GetMovie()
     {
-        return await _context.Movies.ToListAsync();
+        var movies = await _context.Movies.ToListAsync();
+
+        var movieDTOs = movies.Select(MovieMapping.ToMovieDTO).ToList();
+
+        return Ok(movieDTOs);
     }
 
     // GET: api/Movie/5
     [HttpGet("{id}")]
-    public async Task<ActionResult<Movie>> GetMovie(int id)
+    public async Task<ActionResult<MovieDTO>> GetMovie(int id)
     {
         var movie = await _context.Movies.FindAsync(id);
 
@@ -31,20 +37,49 @@ public class MoviesController : ControllerBase
             return NotFound();
         }
 
-        return movie;
+        var movieDTO = MovieMapping.ToMovieDTO(movie);
+
+        return movieDTO;
     }
+
+    // GET: api/movies/{id}/details
+    [HttpGet("{id}/details")]
+    public async Task<ActionResult<MovieDetailDTO>> GetMovieDetails(int id)
+    {
+        var movie = await _context.Movies
+            .Include(m => m.MovieDetails)
+            .Include(m => m.Actors)
+            .Include(m => m.Reviews).FirstOrDefaultAsync(m => m.Id == id);
+
+        if (movie == null)
+        {
+            return NotFound();
+        }
+
+
+
+        var movieDetailDTO = MovieMapping.ToMovieDetailDTO(movie);
+
+
+        return movieDetailDTO;
+    }
+
+
 
     // PUT: api/Movie/5
     // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
     [HttpPut("{id}")]
-    public async Task<IActionResult> PutMovie(int? id, Movie movie)
+    public async Task<IActionResult> PutMovie(int id, MovieUpdateDTO movieUpdateDTO)
     {
-        if (id != movie.Id)
+
+        var movie = await _context.Movies.Include(m => m.MovieDetails).FirstOrDefaultAsync(m => m.Id == id);
+        if (movie == null)
         {
-            return BadRequest();
+            return NotFound();
         }
 
-        _context.Entry(movie).State = EntityState.Modified;
+        MovieMapping.UpdateEntity(movie, movieUpdateDTO);
+
 
         try
         {
@@ -68,17 +103,23 @@ public class MoviesController : ControllerBase
     // POST: api/Movie
     // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
     [HttpPost]
-    public async Task<ActionResult<Movie>> PostMovie(Movie movie)
+    public async Task<ActionResult<MovieDTO>> PostMovie(MovieCreateDTO movieCreateDTO)
     {
+
+        Movie movie = MovieMapping.ToEntity(movieCreateDTO);
+
         _context.Movies.Add(movie);
+
         await _context.SaveChangesAsync();
 
-        return CreatedAtAction("GetMovie", new { id = movie.Id }, movie);
+        MovieDTO movieDTO = MovieMapping.ToMovieDTO(movie);
+
+        return CreatedAtAction("GetMovie", new { id = movie.Id }, movieDTO);
     }
 
     // DELETE: api/Movie/5
     [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteMovie(int? id)
+    public async Task<IActionResult> DeleteMovie(int id)
     {
         var movie = await _context.Movies.FindAsync(id);
         if (movie == null)
